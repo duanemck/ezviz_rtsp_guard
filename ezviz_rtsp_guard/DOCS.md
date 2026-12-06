@@ -9,7 +9,8 @@ in over the camera's SDK port (8000) and turns RTSP back on - the same call the 
 Hikvision's licence doesn't allow redistributing their SDK, so you add it yourself:
 
 1. Download the **Device Network SDK (for Linux 64-bit)** from Hikvision's support site
-   (use the **ARM64** build on a Raspberry Pi / Home Assistant Green; x86-64 for PCs/NUCs).
+   (Hikvision only publishes x86-64 builds, so this needs an x86-64 host such as a PC, NUC or VM.
+   There is no ARM64 build, so Raspberry Pi / Home Assistant Green/Yellow can't use it yet).
     * [https://www.hikvision.com/en/support/tools/hitools/?type=IP](https://www.hikvision.com/en/support/tools/hitools/?type=IP)
 2. Unzip it and copy the whole **`lib`** folder (all files, including `HCNetSDKCom`) into this app's
    config folder under `sdk/`. 

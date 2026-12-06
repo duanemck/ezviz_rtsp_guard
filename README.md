@@ -40,7 +40,8 @@ redistribution, so you download it yourself (free; registration may be required)
 
 1. Download **Device Network SDK (for Linux 64-bit)** from
    [Hikvision's support site](https://www.hikvision.com/en/support/tools/hitools/?type=IP).
-   Use the **ARM64** build on a Raspberry Pi or Home Assistant Green/Yellow, and **x86-64** on a PC or NUC.
+   Hikvision only publishes **x86-64** builds (and a 32-bit x86 one), so this works on a PC, NUC or VM.
+   There is **no ARM64 build**, so Raspberry Pi and Home Assistant Green/Yellow hosts can't use it yet.
 2. Unzip it and copy the whole **`lib`** folder into the app's config folder under `sdk/`
    (the `app_configs/<id>_ezviz_rtsp_guard` share, reachable with the Samba, File editor or SSH apps).
 3. Restart the app. The banner at the top of its page turns green when the SDK loads.
@@ -54,7 +55,8 @@ it in the Ezviz app. The user name is always `admin`.
 
 - Home Assistant OS or Supervised (apps/add-ons are not available on Container or Core installs)
 - Supervisor 2024.06 or newer
-- amd64 or aarch64 host on the same network as the cameras (host networking is used for discovery;
+- An **x86-64 (amd64)** Home Assistant host (ARM hosts are not supported yet, because Hikvision's SDK
+  has no ARM build), on the same network as the cameras (host networking is used for discovery;
   for other subnets use **Add by IP**, and make sure TCP ports 8000 and 554 are reachable)
 
 

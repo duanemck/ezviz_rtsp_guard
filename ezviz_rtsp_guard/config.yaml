@@ -1,10 +1,9 @@
 name: Ezviz RTSP Guard
-version: "0.3.0"
+version: "0.3.1"
 slug: ezviz_rtsp_guard
 description: Re-enables RTSP on Ezviz cameras that switch it off after a power cycle or for some other reason.
 arch:
-  - amd64
-  - aarch64
+  - amd64                   # Hikvision's SDK has no ARM build, so x86-64 only
 init: false
 startup: application
 boot: auto
