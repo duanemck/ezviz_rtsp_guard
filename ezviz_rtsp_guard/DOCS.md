@@ -10,6 +10,7 @@ Hikvision's licence doesn't allow redistributing their SDK, so you add it yourse
 
 1. Download **Device Network SDK (for Linux 64-bit)** from Hikvision's support site
    (use the **ARM64** build on a Raspberry Pi / Home Assistant Green; x86-64 for PCs/NUCs).
+      [https://www.hikvision.com/en/support/tools/hitools/?type=IP](https://www.hikvision.com/en/support/tools/hitools/?type=IP)
 2. Unzip it and copy the whole **`lib`** folder (all files, including `HCNetSDKCom`) into this app's
    config folder under `sdk/`. That folder is the `addon_configs/<id>_ezviz_rtsp_guard` share
    (Samba / File editor / SSH add-ons can all reach it). Final result:
