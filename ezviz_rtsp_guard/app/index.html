@@ -41,6 +41,12 @@
 
 <div id="sdk" class="banner"></div>
 
+<div class="banner" id="master" style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+  <label style="display:flex; gap:8px; align-items:center; cursor:pointer; font-weight:600">
+    <input type="checkbox" id="mon" style="width:18px; height:18px"> Monitoring for all cameras</label>
+  <span class="mut" id="monmsg"></span>
+</div>
+
 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
   <button class="primary" id="scan">Scan network for cameras</button>
   <span class="mut" id="scanmsg"></span>
@@ -86,9 +92,21 @@ function renderSdk(s) {
     <div class="mut" style="margin-top:6px">${esc(s.error || '')}</div>`;
 }
 
+function renderMaster(s) {
+  const m = $('#mon');
+  if (document.activeElement !== m) m.checked = !!s.monitoring;
+  $('#monmsg').textContent = s.monitoring ? 'On: cameras ticked below are watched and fixed automatically.'
+    : 'Paused: statuses still update, but nothing will be fixed.';
+  $('#master').className = 'banner ' + (s.monitoring ? 'ok' : 'bad');
+}
+
 function badge(c) {
+  const paused = lastState && !lastState.monitoring;
   if (c.bad_password) return '<span class="badge b-bad">wrong password</span>';
+  if (!c.has_password) return '<span class="badge b-warn">needs password</span>';
   if (!c.enabled) return '<span class="badge b-off">not monitored</span>';
+  if (paused) return (c.rtsp === true ? '<span class="badge b-ok">RTSP on</span> ' : c.rtsp === false ? '<span class="badge b-warn">RTSP off</span> ' : '')
+                     + '<span class="badge b-off">paused</span>';
   if (c.rtsp === true) return `<span class="badge b-ok">RTSP on</span> <span class="mut">${esc(c.checked)}</span>`;
   if (c.rtsp === false) return '<span class="badge b-warn">RTSP off</span>';
   return '<span class="badge b-off">checking…</span>';
@@ -111,12 +129,19 @@ function renderRows(cams) {
         <td class="st"></td>
         <td><div class="row-actions">
           <button class="save">Save</button><button class="test">Test login</button>
-          <button class="fix">Enable RTSP now</button><button class="rm">Remove</button></div></td>`;
+          <button class="fix">Enable RTSP now</button>
+          <button class="off" title="Switches RTSP off so you can watch the guard bring it back">Turn RTSP off (test)</button>
+          <button class="rm">Remove</button></div></td>`;
       tb.appendChild(tr);
       tr.querySelector('.nm').value = c.name || '';
       tr.querySelector('.save').onclick = () => saveRow(tr, c.id);
       tr.querySelector('.test').onclick = () => act(tr, 'test', c.id, 'Testing login…');
       tr.querySelector('.fix').onclick = () => act(tr, 'fix', c.id, 'Contacting camera…');
+      tr.querySelector('.off').onclick = () => {
+        const nm = tr.querySelector('.nm').value || c.ip;
+        if (confirm(`Switch RTSP OFF on "${nm}"?\n\nIts RTSP stream (Home Assistant, NVR, etc.) will stop until the guard — or you — turns it back on. Use this only to test the recovery.`))
+          act(tr, 'off', c.id, 'Switching RTSP off…');
+      };
       tr.querySelector('.rm').onclick = async () => { if (confirm('Remove this camera from the list?')) { lastState = await api('api/camera/remove', {id:c.id}); render(lastState); } };
     }
     const pw = tr.querySelector('.pw');
@@ -135,7 +160,12 @@ function renderEvents(evs) {
     : '<div class="mut">Nothing yet.</div>';
 }
 
-function render(s) { lastState = s; renderSdk(s.sdk); renderRows(s.cameras); renderEvents(s.events); }
+$('#mon').onchange = async e => {
+  const r = await api('api/monitoring', {enabled: e.target.checked}); render(r);
+  say(r.monitoring ? 'Monitoring is on.' : 'Monitoring paused for all cameras.', true);
+};
+
+function render(s) { lastState = s; renderMaster(s); renderSdk(s.sdk); renderRows(s.cameras); renderEvents(s.events); }
 
 async function saveRow(tr, id) {
   const body = {id, name: tr.querySelector('.nm').value, enabled: tr.querySelector('.en').checked};

@@ -13,6 +13,7 @@ from sdk import SDK, SdkError
 DATA_DIR = os.environ.get("EZVIZ_DATA_DIR", "/data")
 SDK_ROOT = os.environ.get("EZVIZ_SDK_DIR", "/config/sdk")
 STORE = os.path.join(DATA_DIR, "cameras.json")
+SETTINGS = os.path.join(DATA_DIR, "settings.json")
 USER = "admin"
 FIX_COOLDOWN = 120  # seconds between fix attempts on one camera
 
@@ -41,6 +42,7 @@ class Guard:
         self.cams = {}  # id -> dict
         self.events = collections.deque(maxlen=200)
         self.opts = load_options()
+        self.monitoring = True  # master switch; on by default
         self._load()
         self._wake = threading.Event()
 
@@ -53,6 +55,23 @@ class Guard:
             self.cams = {}
         for c in self.cams.values():  # runtime fields never persisted
             c.update(rtsp=None, misses=0, next_fix=0, checked=None)
+        try:
+            with open(SETTINGS) as f:
+                self.monitoring = bool(json.load(f).get("monitoring", True))
+        except (OSError, ValueError):
+            self.monitoring = True
+
+    def set_monitoring(self, on):
+        with self.lock:
+            on = bool(on)
+            if on != self.monitoring:
+                self.log("info", "monitoring resumed for all cameras" if on
+                         else "monitoring paused for all cameras - nothing will be fixed")
+            self.monitoring = on
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(SETTINGS, "w") as f:
+                json.dump({"monitoring": on}, f)
+        self._wake.set()
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
@@ -99,8 +118,9 @@ class Guard:
                     for f in ("model", "serial"):
                         existing[f] = existing.get(f) or d[f]
                     continue
+                # monitored by default; it only actually starts once a password is saved
                 self.cams[key] = {"id": key, "ip": d["ip"], "name": "", "model": d["model"],
-                                  "serial": d["serial"], "password": "", "enabled": False,
+                                  "serial": d["serial"], "password": "", "enabled": True,
                                   "sdk_port": d["sdk_port"], "bad_password": False, "fixes": 0,
                                   "last_fix": None, "rtsp": None, "misses": 0, "next_fix": 0,
                                   "checked": None}
@@ -146,7 +166,7 @@ class Guard:
                 c["bad_password"] = False
                 c["next_fix"] = 0
             if enabled is not None:
-                c["enabled"] = bool(enabled) and bool(c.get("password"))
+                c["enabled"] = bool(enabled)
             self._save()
         self._wake.set()
 
@@ -216,6 +236,29 @@ class Guard:
         except Exception as e:  # notification is best-effort
             print("notify failed:", e, flush=True)
 
+    def rtsp_off_test(self, cid):
+        """Deliberately switch RTSP off so the guard's recovery can be watched."""
+        with self.lock:
+            c = self.cams[cid]
+        if not c.get("password"):
+            raise SdkError("enter the camera's password first")
+        self._need_sdk()
+        try:
+            res = SDK.set_rtsp(c["ip"], USER, c["password"], False, c.get("sdk_port") or 8000)
+        except SdkError as e:
+            if e.code == 1:
+                c["bad_password"] = True
+            raise
+        c["bad_password"] = False
+        time.sleep(3)
+        c["rtsp"] = port_open(c["ip"], 554)
+        self.log("warn", "TEST: RTSP was already off" if res == "already"
+                 else "TEST: RTSP switched OFF on purpose", c)
+        self._wake.set()
+        if not (self.monitoring and c.get("enabled")):
+            return "RTSP is off. Monitoring is paused for this camera, so it will stay off until you click “Enable RTSP now”."
+        return "RTSP is off. Watch the Activity list: the guard should switch it back on within a few minutes."
+
     def fix_now(self, cid):
         with self.lock:
             c = self.cams[cid]
@@ -228,6 +271,9 @@ class Guard:
         was = c.get("rtsp")
         up = port_open(c["ip"], 554)
         c["rtsp"], c["checked"] = up, time.strftime("%H:%M:%S")
+        if not self.monitoring:  # paused: keep showing status, never act
+            c["misses"] = 0
+            return
         if up:
             if was is False:
                 self.log("info", "RTSP is up", c)
@@ -256,7 +302,8 @@ class Guard:
     def run(self):
         while True:
             with self.lock:
-                targets = [c for c in self.cams.values() if c.get("enabled")]
+                targets = [c for c in self.cams.values()
+                           if c.get("enabled") and c.get("password")]
             for c in targets:
                 try:
                     self.check(c)

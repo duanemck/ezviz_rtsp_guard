@@ -24,7 +24,8 @@ def state():
     SDK.load(guard_mod.SDK_ROOT)
     return {"sdk": {"ok": bool(SDK.lib), "dir": SDK.dir, "error": SDK.error,
                     "lib": MAIN_LIB, "root": guard_mod.SDK_ROOT},
-            "cameras": G.snapshot(), "events": list(G.events), "options": G.opts}
+            "cameras": G.snapshot(), "events": list(G.events), "options": G.opts,
+            "monitoring": G.monitoring}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -78,6 +79,9 @@ class Handler(BaseHTTPRequestHandler):
                     SCAN_LOCK.release()
                 G.merge_discovered(devices)
                 return self._send(200, {"found": len(devices), **state()})
+            if path == "/api/monitoring":
+                G.set_monitoring(req.get("enabled"))
+                return self._send(200, state())
             if path == "/api/add":
                 msg = G.add_by_ip(str(req.get("ip", "")))
                 return self._send(200, {"ok": True, "message": msg, **state()})
@@ -86,9 +90,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "unknown camera"})
             if path == "/api/camera":
                 G.update(cid, req.get("name"), req.get("password"), req.get("enabled"))
-                if req.get("enabled") and not G.cams[cid].get("password"):
-                    return self._send(400, {"error": "enter a password before enabling monitoring"})
                 return self._send(200, state())
+            if path == "/api/camera/off":
+                msg = G.rtsp_off_test(cid)
+                return self._send(200, {"ok": True, "message": msg, **state()})
             if path == "/api/camera/remove":
                 G.remove(cid)
                 return self._send(200, state())

@@ -152,18 +152,23 @@ class Sdk:
 
     def enable_rtsp(self, ip, user, password, port=8000):
         """Returns 'already' if RTSP was on, 'enabled' after switching it on."""
+        return self.set_rtsp(ip, user, password, True, port)
+
+    def set_rtsp(self, ip, user, password, on, port=8000):
+        """Returns 'already' if RTSP was already in the wanted state, else 'enabled'/'disabled'."""
+        want = 1 if on else 0
         with self.lock:
             uid = self.login(ip, user, password, port)
             try:
                 cur = json.loads(self.isapi(uid, "GET " + SWITCH_URL))
-                if cur["servicesSwitch"].get("rtsp") == 1:
+                if cur["servicesSwitch"].get("rtsp") == want:
                     return "already"
-                cur["servicesSwitch"]["rtsp"] = 1
+                cur["servicesSwitch"]["rtsp"] = want
                 body = json.dumps(cur, separators=(",", ":"))
                 resp = self.isapi(uid, "PUT " + SWITCH_URL + "\r\n" + body + "\r\n")
                 if '"statusCode":1' not in resp.replace(" ", ""):
                     raise SdkError(f"camera did not acknowledge the change: {resp[:150]}")
-                return "enabled"
+                return "enabled" if on else "disabled"
             finally:
                 self.lib.NET_DVR_Logout(uid)
 

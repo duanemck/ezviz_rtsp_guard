@@ -8,21 +8,25 @@ in over the camera's SDK port (8000) and turns RTSP back on - the same call the 
 
 Hikvision's licence doesn't allow redistributing their SDK, so you add it yourself:
 
-1. Download **Device Network SDK (for Linux 64-bit)** from Hikvision's support site
+1. Download the **Device Network SDK (for Linux 64-bit)** from Hikvision's support site
    (use the **ARM64** build on a Raspberry Pi / Home Assistant Green; x86-64 for PCs/NUCs).
-      [https://www.hikvision.com/en/support/tools/hitools/?type=IP](https://www.hikvision.com/en/support/tools/hitools/?type=IP)
+    * [https://www.hikvision.com/en/support/tools/hitools/?type=IP](https://www.hikvision.com/en/support/tools/hitools/?type=IP)
 2. Unzip it and copy the whole **`lib`** folder (all files, including `HCNetSDKCom`) into this app's
-   config folder under `sdk/`. That folder is the `addon_configs/<id>_ezviz_rtsp_guard` share
-   (Samba / File editor / SSH add-ons can all reach it). Final result:
-   `.../sdk/lib/libhcnetsdk.so`, `.../sdk/lib/libHCCore.so`, `.../sdk/lib/HCNetSDKCom/`, ...
+   config folder under `sdk/`. 
+   * That folder is the `app_configs/<id>_ezviz_rtsp_guard` share
+       (Samba / File editor / SSH add-ons can all reach it). 
+   * Final result:
+       `.../sdk/lib/libhcnetsdk.so`, `.../sdk/lib/libHCCore.so`, `.../sdk/lib/HCNetSDKCom/`, ...
 3. Restart the app. The banner at the top of the page turns green when the SDK loads.
 
 ## 2. Add your cameras
 
 1. Open **Ezviz RTSP Guard** from the sidebar and click **Scan network for cameras**.
 2. Enter each camera's **local password**: the 6-letter *verification code* on the camera's label
-   (unless you changed it in the Ezviz app). The user name is always `admin`.
-3. Click **Test login**, tick **Monitor**, and **Save**.
+   (unless you changed it in the Ezviz app). 
+   * The user name is always `admin`.
+3. Click **Test login** and **Save**. 
+4. **Monitor** is ticked by default; a camera starts being watched as soon as it has a password.
 
 Cameras are matched by serial number, so a camera that gets a new IP from DHCP is followed
 automatically on the next scan.
@@ -35,6 +39,11 @@ automatically on the next scan.
 * It never retries after a *wrong password* (cameras can lock the account); re-enter the
   password to resume. Other failures back off from 4 minutes up to 30 minutes.
 * With `notify: true` it raises a Home Assistant notification each time it fixes a camera.
+* **Monitoring for all cameras** (top of the page, on by default) is a master switch. Turn it off
+  to pause every fix at once, for example while you work on the cameras or the network. Statuses keep
+  updating, each camera's own Monitor tick is remembered, and the setting survives restarts.
+* **Turn RTSP off (test)** deliberately switches one camera's RTSP off (after a confirmation) so you
+  can watch the guard bring it back. The stream stops until it is recovered.
 
 ## Options
 
