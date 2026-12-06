@@ -1,0 +1,26 @@
+name: Ezviz RTSP Guard
+version: "0.1.0"
+slug: ezviz_rtsp_guard
+description: Re-enables RTSP on Ezviz cameras that switch it off after a power cycle or for some other reason.
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+host_network: true          # needed for LAN discovery (multicast) and to reach the cameras
+homeassistant_api: true     # lets the app raise a persistent notification when it fixes a camera
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:cctv
+panel_title: Ezviz RTSP Guard
+map:
+  - addon_config:rw         # appears as /config inside the app; holds the Hikvision SDK
+options:
+  poll_interval: 60
+  misses_before_fix: 3
+  notify: true
+schema:
+  poll_interval: int(15,3600)
+  misses_before_fix: int(1,20)
+  notify: bool

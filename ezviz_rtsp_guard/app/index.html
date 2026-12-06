@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ezviz RTSP Guard</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1c1c1e; --mut:#6b7280; --line:#e5e7eb; --card:#f8fafc;
+          --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --acc:#2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111827; --fg:#f3f4f6; --mut:#9ca3af; --line:#374151;
+          --card:#1f2937; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; --acc:#60a5fa; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:15px; margin:24px 0 8px; }
+  .sub { color:var(--mut); margin-bottom:16px; }
+  .banner { padding:10px 12px; border-radius:8px; margin-bottom:16px; border:1px solid var(--line); background:var(--card); }
+  .banner.bad { border-color:var(--bad); } .banner.ok { border-color:var(--ok); }
+  .banner code { background:var(--bg); padding:1px 5px; border-radius:4px; }
+  button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card);
+           color:var(--fg); cursor:pointer; } button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], input[type=password] { font:inherit; padding:6px 8px; border-radius:6px; width:100%;
+           border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--mut); font-weight:600; font-size:12px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .b-ok { color:var(--ok); border-color:var(--ok); } .b-bad { color:var(--bad); border-color:var(--bad); }
+  .b-warn { color:var(--warn); border-color:var(--warn); } .b-off { color:var(--mut); }
+  .mut { color:var(--mut); font-size:12px; } .row-actions { display:flex; gap:6px; flex-wrap:wrap; }
+  #msg { margin:8px 0; min-height:20px; } .err { color:var(--bad); } .good { color:var(--ok); }
+  .ev { font-family:ui-monospace,monospace; font-size:12px; padding:3px 0; border-bottom:1px solid var(--line); }
+  .ev .fixed { color:var(--ok); } .ev .error { color:var(--bad); } .ev .warn { color:var(--warn); }
+  @media (max-width:760px) { thead { display:none; } tr { display:block; padding:8px 0; border-bottom:1px solid var(--line); }
+        td { display:block; border:0; padding:3px 0; } }
+</style>
+</head>
+<body>
+<h1>Ezviz RTSP Guard</h1>
+<div class="sub">Watches your cameras and switches RTSP back on when a power cycle turns it off.</div>
+
+<div id="sdk" class="banner"></div>
+
+<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+  <button class="primary" id="scan">Scan network for cameras</button>
+  <span class="mut" id="scanmsg"></span>
+  <span style="flex:1"></span>
+  <input type="text" id="addip" placeholder="Camera IP, e.g. 192.168.1.50" inputmode="decimal"
+         style="width:220px" autocomplete="off">
+  <button id="addbtn">Add by IP</button>
+</div>
+<div id="msg"></div>
+
+<table>
+  <thead><tr><th style="width:70px">Monitor</th><th>Camera</th><th style="width:210px">Password</th>
+    <th style="width:150px">RTSP</th><th style="width:230px"></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<p class="mut" id="empty" hidden>No cameras yet. Click “Scan network for cameras”.</p>
+<p class="mut">The password is the camera's local password - the “verification code” printed on its label,
+unless you changed it. Passwords are stored only inside this app's private data and are never shown again.</p>
+
+<h2>Activity</h2>
+<div id="events"></div>
+
+<script>
+// All URLs are relative: Home Assistant ingress serves this page under a changing prefix.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let lastState = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  return r.json();
+}
+function say(text, good) { const m = $('#msg'); m.textContent = text || ''; m.className = good ? 'good' : 'err'; }
+
+function renderSdk(s) {
+  const el = $('#sdk');
+  if (s.ok) { el.className = 'banner ok'; el.innerHTML = `Hikvision SDK loaded from <code>${esc(s.dir)}</code>.`; return; }
+  el.className = 'banner bad';
+  el.innerHTML = `<b>Hikvision SDK needed.</b> It can't be bundled for licensing reasons.<br>
+    Download <i>Device Network SDK (for Linux 64-bit)</i> from Hikvision's support site
+    (use the ARM64 build on a Raspberry Pi), unzip it, and copy its whole <code>lib</code> folder to
+    <code>${esc(s.root)}</code> (the <i>addon_configs</i> share of this app), then restart the app.
+    <div class="mut" style="margin-top:6px">${esc(s.error || '')}</div>`;
+}
+
+function badge(c) {
+  if (c.bad_password) return '<span class="badge b-bad">wrong password</span>';
+  if (!c.enabled) return '<span class="badge b-off">not monitored</span>';
+  if (c.rtsp === true) return `<span class="badge b-ok">RTSP on</span> <span class="mut">${esc(c.checked)}</span>`;
+  if (c.rtsp === false) return '<span class="badge b-warn">RTSP off</span>';
+  return '<span class="badge b-off">checking…</span>';
+}
+
+function renderRows(cams) {
+  $('#empty').hidden = cams.length > 0;
+  const tb = $('#rows');
+  const seen = new Set();
+  for (const c of cams) {
+    seen.add(c.id);
+    let tr = tb.querySelector(`tr[data-id="${CSS.escape(c.id)}"]`);
+    if (!tr) {                       // build once; later refreshes only touch status so typing isn't lost
+      tr = document.createElement('tr'); tr.dataset.id = c.id;
+      tr.innerHTML = `
+        <td><input type="checkbox" class="en"></td>
+        <td><input type="text" class="nm" placeholder="Name (optional)" maxlength="60">
+            <div class="mut meta"></div></td>
+        <td><input type="password" class="pw" autocomplete="new-password"></td>
+        <td class="st"></td>
+        <td><div class="row-actions">
+          <button class="save">Save</button><button class="test">Test login</button>
+          <button class="fix">Enable RTSP now</button><button class="rm">Remove</button></div></td>`;
+      tb.appendChild(tr);
+      tr.querySelector('.nm').value = c.name || '';
+      tr.querySelector('.save').onclick = () => saveRow(tr, c.id);
+      tr.querySelector('.test').onclick = () => act(tr, 'test', c.id, 'Testing login…');
+      tr.querySelector('.fix').onclick = () => act(tr, 'fix', c.id, 'Contacting camera…');
+      tr.querySelector('.rm').onclick = async () => { if (confirm('Remove this camera from the list?')) { lastState = await api('api/camera/remove', {id:c.id}); render(lastState); } };
+    }
+    const pw = tr.querySelector('.pw');
+    pw.placeholder = c.has_password ? '•••••••• (saved)' : 'Camera password';
+    const en = tr.querySelector('.en');
+    if (document.activeElement !== en) en.checked = !!c.enabled;
+    tr.querySelector('.meta').innerHTML = `${esc(c.ip)}${c.model ? ' · ' + esc(c.model) : ''}${c.serial ? '<br>' + esc(c.serial.slice(-9)) : ''}${c.fixes ? '<br>fixed ' + c.fixes + '× (last ' + esc(c.last_fix) + ')' : ''}`;
+    tr.querySelector('.st').innerHTML = badge(c);
+  }
+  tb.querySelectorAll('tr').forEach(tr => { if (!seen.has(tr.dataset.id)) tr.remove(); });
+}
+
+function renderEvents(evs) {
+  $('#events').innerHTML = evs.length ? evs.map(e =>
+    `<div class="ev"><span class="mut">${esc(e.t)}</span> <b>${esc(e.cam)}</b> <span class="${esc(e.level)}">${esc(e.msg)}</span></div>`).join('')
+    : '<div class="mut">Nothing yet.</div>';
+}
+
+function render(s) { lastState = s; renderSdk(s.sdk); renderRows(s.cameras); renderEvents(s.events); }
+
+async function saveRow(tr, id) {
+  const body = {id, name: tr.querySelector('.nm').value, enabled: tr.querySelector('.en').checked};
+  const pw = tr.querySelector('.pw').value;
+  if (pw) body.password = pw;
+  const r = await api('api/camera', body);
+  if (r.error) return say(r.error);
+  tr.querySelector('.pw').value = '';
+  say('Saved.', true); render(r);
+}
+
+async function act(tr, what, id, busy) {
+  const pw = tr.querySelector('.pw').value;
+  if (pw) await saveRow(tr, id);          // use what's typed
+  say(busy, true);
+  tr.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    const r = await api('api/camera/' + what, {id});
+    say(r.message || r.error, r.ok); if (r.cameras) render(r);
+  } finally { tr.querySelectorAll('button').forEach(b => b.disabled = false); }
+}
+
+$('#scan').onclick = async () => {
+  const b = $('#scan'); b.disabled = true; $('#scanmsg').textContent = 'Scanning (about 15 s)…';
+  try {
+    const r = await api('api/scan', {});
+    if (r.error) say(r.error); else { say(`Found ${r.found} device(s).`, true); render(r); }
+  } finally { b.disabled = false; $('#scanmsg').textContent = ''; }
+};
+
+async function addByIp() {
+  const ip = $('#addip').value.trim(); if (!ip) return say('Enter the camera IP address.');
+  const b = $('#addbtn'); b.disabled = true; say('Contacting camera…', true);
+  try {
+    const r = await api('api/add', {ip});
+    say(r.message || r.error, r.ok); if (r.cameras) render(r);
+    if (r.ok) $('#addip').value = '';
+  } finally { b.disabled = false; }
+}
+$('#addbtn').onclick = addByIp;
+$('#addip').addEventListener('keydown', e => { if (e.key === 'Enter') addByIp(); });
+
+async function poll() { try { const s = await api('api/state'); if (!document.querySelector('#rows input:focus')) render(s); } catch (e) {} }
+poll(); setInterval(poll, 5000);
+</script>
+</body>
+</html>
