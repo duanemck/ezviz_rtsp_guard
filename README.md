@@ -42,7 +42,7 @@ redistribution, so you download it yourself (free; registration may be required)
    [Hikvision's support site](https://www.hikvision.com/en/support/tools/hitools/?type=IP).
    Use the **ARM64** build on a Raspberry Pi or Home Assistant Green/Yellow, and **x86-64** on a PC or NUC.
 2. Unzip it and copy the whole **`lib`** folder into the app's config folder under `sdk/`
-   (the `addon_configs/<id>_ezviz_rtsp_guard` share, reachable with the Samba, File editor or SSH apps).
+   (the `app_configs/<id>_ezviz_rtsp_guard` share, reachable with the Samba, File editor or SSH apps).
 3. Restart the app. The banner at the top of its page turns green when the SDK loads.
 
 ### Camera password
@@ -57,22 +57,8 @@ it in the Ezviz app. The user name is always `admin`.
 - amd64 or aarch64 host on the same network as the cameras (host networking is used for discovery;
   for other subnets use **Add by IP**, and make sure TCP ports 8000 and 554 are reachable)
 
-## Updating
-
-Home Assistant shows an **Update** button on the app's page when a new version is published.
-If it doesn't appear: app store -> menu (three dots) -> **Check for updates**.
 
 ## Troubleshooting
-
-- **No update shows up, and the Supervisor log has `BadName: Ref 'main' did not resolve to an object`.**
-  Supervisor's cached copy of the repository is broken. Remove the repository and add it again
-  with the branch named explicitly (this does not touch installed apps' data):
-
-  ```
-  ha store delete <repository-slug>      # find it with: ha store repositories
-  ha store add "https://github.com/duanemck/ezviz_rtsp_guard#main"
-  ha store reload
-  ```
 
 - **"Hikvision SDK needed" banner won't go green.** Check that `libhcnetsdk.so` sits somewhere under
   the app's `sdk/` folder and that you copied the whole `lib` folder, and that the SDK matches your CPU.
