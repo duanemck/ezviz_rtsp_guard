@@ -1,5 +1,5 @@
 name: Ezviz RTSP Guard
-version: "0.3.1"
+version: "0.3.2"
 slug: ezviz_rtsp_guard
 description: Re-enables RTSP on Ezviz cameras that switch it off after a power cycle or for some other reason.
 arch:

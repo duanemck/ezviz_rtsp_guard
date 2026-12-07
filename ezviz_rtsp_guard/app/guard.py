@@ -85,7 +85,7 @@ class Guard:
         os.replace(tmp, STORE)
 
     def log(self, level, msg, cam=None):
-        self.events.appendleft({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "level": level,
+        self.events.appendleft({"t": int(time.time()), "level": level,
                                 "cam": (cam or {}).get("name") or (cam or {}).get("ip", ""),
                                 "msg": msg})
         print(f"[{level}] {(cam or {}).get('ip', '')} {msg}", flush=True)
@@ -212,7 +212,7 @@ class Guard:
         ok = port_open(c["ip"], 554)
         c["rtsp"] = ok
         c["fixes"] = c.get("fixes", 0) + 1
-        c["last_fix"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        c["last_fix"] = int(time.time())
         self.log("fixed" if ok else "error",
                  "RTSP was off - switched it on" + ("" if ok else ", but port 554 is still closed"), c)
         self._notify(c, ok)
@@ -270,7 +270,7 @@ class Guard:
     def check(self, c):
         was = c.get("rtsp")
         up = port_open(c["ip"], 554)
-        c["rtsp"], c["checked"] = up, time.strftime("%H:%M:%S")
+        c["rtsp"], c["checked"] = up, int(time.time())
         if not self.monitoring:  # paused: keep showing status, never act
             c["misses"] = 0
             return
